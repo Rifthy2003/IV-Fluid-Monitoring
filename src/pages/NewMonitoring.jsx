@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { PageHeader } from "../components/Header";
-import { createDeviceConfiguration, createMonitoringSession } from "../services/devices";
+import { createDeviceConfiguration, createMonitoringSession, setDeviceInitialWeight } from "../services/devices";
 
 const initialForm = {
   deviceId: "",
-  capacityMl: "",
+  capacityMl: "500",
   fluidType: "Normal Saline",
-  emptyContainerWeight: "",
-  initialFluidWeight: "",
+  initialWeightM: "",
 };
 
 export default function NewMonitoring() {
@@ -24,22 +23,30 @@ export default function NewMonitoring() {
     setSubmitting(true);
     setMessage(null);
     try {
+      const initialM = form.initialWeightM ? Number(form.initialWeightM) : null;
       const config = {
-        capacityMl: Number(form.capacityMl),
+        capacityMl: Number(form.capacityMl) || 500,
         fluidType: form.fluidType,
-        emptyContainerWeight: Number(form.emptyContainerWeight),
-        initialFluidWeight: Number(form.initialFluidWeight),
+        emptyContainerWeight: 0, // neglected per requirement
+        initialWeight: initialM,
+        initialFluidWeight: initialM,
         lowThreshold: 20,
         warningThreshold: 10,
       };
       await createDeviceConfiguration(form.deviceId, config);
+      if (initialM) {
+        await setDeviceInitialWeight(form.deviceId, initialM);
+      }
       await createMonitoringSession({
         deviceId: form.deviceId,
         fluidType: form.fluidType,
         capacityMl: config.capacityMl,
-        initialFluidWeight: config.initialFluidWeight,
+        initialFluidWeight: initialM,
       });
-      setMessage({ type: "success", text: `Monitoring started for ${form.deviceId}.` });
+      setMessage({
+        type: "success",
+        text: `Monitoring started for ${form.deviceId}.${initialM ? ` Initial weight M set to ${initialM}g.` : " Initial weight M will auto-capture from first sensor reading."}`,
+      });
       setForm(initialForm);
     } catch (err) {
       setMessage({ type: "error", text: "Failed to start monitoring. Please try again." });
@@ -72,7 +79,7 @@ export default function NewMonitoring() {
             <input
               id="deviceId"
               required
-              placeholder="e.g. IV005"
+              placeholder="e.g. ESP32_01 or IV005"
               value={form.deviceId}
               onChange={(e) => handleChange("deviceId", e.target.value)}
             />
@@ -101,27 +108,19 @@ export default function NewMonitoring() {
           </div>
 
           <div className="form-field">
-            <label htmlFor="emptyContainerWeight">Empty Container Weight (g)</label>
+            <label htmlFor="initialWeightM">Initial Weight M (g)</label>
             <input
-              id="emptyContainerWeight"
+              id="initialWeightM"
               type="number"
-              required
               min="0"
-              value={form.emptyContainerWeight}
-              onChange={(e) => handleChange("emptyContainerWeight", e.target.value)}
+              step="any"
+              placeholder="e.g. 500 (leave blank to auto-capture at start)"
+              value={form.initialWeightM}
+              onChange={(e) => handleChange("initialWeightM", e.target.value)}
             />
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="initialFluidWeight">Initial Fluid Weight (g)</label>
-            <input
-              id="initialFluidWeight"
-              type="number"
-              required
-              min="0"
-              value={form.initialFluidWeight}
-              onChange={(e) => handleChange("initialFluidWeight", e.target.value)}
-            />
+            <small style={{ color: "#64748b", marginTop: 4, display: "block" }}>
+              Bottle tare weight is neglected. Starting weight M is used as 100% baseline. If left blank, it will automatically lock to the first weight reading from the scale.
+            </small>
           </div>
 
           <button className="btn btn-primary" type="submit" disabled={submitting}>

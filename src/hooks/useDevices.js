@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeToDevices } from "../services/devices";
 import { logAlert } from "../services/alerts";
 import { getFluidStatus, isDeviceOnline } from "../utils/alertUtils";
+import { triggerCriticalAlert } from "../utils/soundAlert";
 
 /**
  * Subscribes to all devices and derives, per device:
@@ -64,15 +65,18 @@ export function useDevices() {
       // Alert-on-transition: log only when the device newly becomes CRITICAL
       // while online (previous recorded status was not CRITICAL).
       const prev = previousStatusRef.current[deviceId];
-      if (online && fluidStatus === "CRITICAL" && prev !== "CRITICAL") {
-        logAlert({
-          deviceId: device?.deviceId || deviceId,
-          type: "CRITICAL",
-          remainingPercentage,
-          message: `${device?.deviceId || deviceId} fluid level is below 10% (Remaining: ${remainingPercentage}%). Please check the IV.`,
-        });
+      if (fluidStatus === "CRITICAL" && prev !== "CRITICAL") {
+        triggerCriticalAlert(device?.deviceId || deviceId, remainingPercentage);
+        if (online) {
+          logAlert({
+            deviceId: device?.deviceId || deviceId,
+            type: "CRITICAL",
+            remainingPercentage,
+            message: `${device?.deviceId || deviceId} fluid level is at or below 10% (Remaining: ${remainingPercentage}%). Please check the IV.`,
+          });
+        }
       }
-      previousStatusRef.current[deviceId] = online ? fluidStatus : prev;
+      previousStatusRef.current[deviceId] = fluidStatus;
     });
     return enriched;
     // eslint-disable-next-line react-hooks/exhaustive-deps
